@@ -17,7 +17,7 @@ library(xgboost)
 library(nnet)
 
 # Set proj to your project folder (the one containing processed_data/)
-proj    <- "/Users/alices/Documents/500/Group Assignment/Tiago files"
+proj <- getwd()
 out_dir <- file.path(proj, "results", "model_training")
 dir.create(out_dir, recursive = TRUE, showWarnings = FALSE)
 
