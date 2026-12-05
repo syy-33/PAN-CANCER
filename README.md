@@ -15,3 +15,79 @@ Tumor immune microenvironment plays an important role in cancer progression and 
 
 ## Task type: Regression
 The primary goal will be to predict a quantitative measure of immune infiltration from tumor molecular features. 
+
+## Data Sources and Download Instructions
+
+This project uses publicly available data from The Cancer Genome Atlas (TCGA), accessed through UCSC Xena and the NCI Genomic Data Commons.
+
+### 1. Leukocyte fraction
+
+**Source:** [The Immune Landscape of Cancer — NCI GDC](https://gdc.cancer.gov/about-data/publications/panimmune)
+
+Download the file `TCGA_all_leuk_estimate.masked.20170107.tsv` from the publication's supplementary data.
+
+Rename it to:
+
+`leukocyte_fraction.tsv`
+
+Note: The preprocessing notebook can also download this file automatically from the GDC API.
+
+### 2. Phenotype, somatic mutation and copy-number data
+
+**Source:** [UCSC Xena — GDC Pan-Cancer (PANCAN)](https://xenabrowser.net/datapages/?cohort=GDC%20Pan-Cancer%20(PANCAN))
+
+Navigate to the GDC Pan-Cancer cohort and download these datasets:
+
+| Data type | Dataset to select |
+|---|---|
+| Phenotype | Phenotype |
+| Somatic mutations | MuTect2 Variant Aggregation and Masking |
+| Copy-number alterations | GISTIC — focal score by gene |
+
+Save the downloaded files using these exact names:
+
+- `GDC-PANCAN.TCGA_phenotype.tsv`
+- `GDC-PANCAN.mutect2_snv.tsv`
+- `GDC-PANCAN.gistic.tsv`
+
+### 3. Directory structure
+
+Place all four files inside a directory named `raw_data` at the project root.
+
+```text
+PANCAN-project/
+├── raw_data/
+│   ├── leukocyte_fraction.tsv
+│   ├── GDC-PANCAN.TCGA_phenotype.tsv
+│   ├── GDC-PANCAN.mutect2_snv.tsv
+│   └── GDC-PANCAN.gistic.tsv
+├── processed_data/
+├── PANCAN_dataset.Rmd
+└── build_features_v2.R
+```
+
+### 4. Reproduce the analytical dataset
+
+Install the required R packages, then run the preprocessing notebook followed by the feature-construction script.
+
+```r
+rmarkdown::render(
+  "PANCAN_dataset.Rmd",
+  output_format = "html_document",
+  knit_root_dir = getwd()
+)
+
+source("build_features_v2.R")
+```
+
+The final dataset will be saved as:
+
+`processed_data/model_data_v2.rds`
+
+It contains 9,243 patients across 30 cancer types and 158 genomic predictors, together with patient identifiers, cancer type, leukocyte fraction, and the predefined training/validation/test partition.
+
+### 5. Data access and licensing
+
+The original datasets are hosted by their respective data providers and are not redistributed in this repository. Users should review the data-access conditions and applicable terms of reuse provided by NCI GDC and UCSC Xena.
+
+The repository's software licence applies to the original code created for this project and does not replace the terms governing the source datasets.
