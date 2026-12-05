@@ -1,0 +1,1329 @@
+---
+title: "PANCAN Project"
+output: pdf_document
+date: "2026-11-04"
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = TRUE)
+```
+
+Data preparation for the PAN-CANCER project. Run from the project folder
+(the one containing raw_data/). Required packages, installed once in the console:
+`install.packages(c("data.table", "BiocManager")); BiocManager::install("org.Hs.eg.db")`
+
+````{r}
+# Create project folders
+dir.create("raw_data", showWarnings = FALSE)
+dir.create("processed_data", showWarnings = FALSE)
+dir.create("scripts", showWarnings = FALSE)
+dir.create("results", showWarnings = FALSE)
+
+# Outcome dataset - leucocyte fraction
+
+# Official NCI data URL
+url <- paste0(
+  "https://api.gdc.cancer.gov/data/",
+  "6f75c9d7-5134-4ed1-b8f3-72856c98a4e8"
+)
+
+
+# Download the outcome dataset (skipped if already downloaded)
+if (!file.exists("raw_data/leukocyte_fraction.tsv")) {
+  download.file(
+    url,
+    destfile = "raw_data/leukocyte_fraction.tsv",
+    mode = "wb"
+  )
+}
+
+
+# import the data and inspect the file
+
+leukocyte <- read.delim(
+  "raw_data/leukocyte_fraction.tsv",
+  check.names = FALSE
+)
+
+# Number of rows and columns
+dim(leukocyte)
+
+# Names of the columns
+colnames(leukocyte)
+
+# First six observations
+head(leukocyte)
+
+# Correct the imports - the first row was data and was considered the header
+
+leukocyte <- read.delim(
+  "raw_data/leukocyte_fraction.tsv",
+  header = FALSE,
+  col.names = c(
+    "cancer_type",
+    "sample_id",
+    "leukocyte_fraction"
+  ),
+  stringsAsFactors = FALSE
+)
+
+dim(leukocyte)
+head(leukocyte)
+
+# Check the dataset
+# Number of observations
+nrow(leukocyte)
+
+# Number of cancer types
+length(unique(leukocyte$cancer_type))
+
+# Number of unique sample IDs
+length(unique(leukocyte$sample_id))
+
+# Summary of leukocyte fraction
+summary(leukocyte$leukocyte_fraction)
+
+# Missing values
+colSums(is.na(leukocyte))
+
+# Duplicated sample IDs
+sum(duplicated(leukocyte$sample_id))
+
+sort(
+  table(leukocyte$cancer_type),
+  decreasing = TRUE
+)
+
+# Count negative values - only 1 case
+sum(leukocyte$leukocyte_fraction < 0)
+
+# Inspect negative observations - 7214          OV TCGA-OY-A56Q-01A-11D-A409-05      -9.297222e-05
+subset(
+  leukocyte,
+  leukocyte_fraction < 0
+)
+
+# Extract patient IDs
+leukocyte$patient_id <- substr(
+  leukocyte$sample_id,
+  1,
+  12
+)
+
+# Count unique patients
+length(unique(leukocyte$patient_id))
+
+# Count patients with multiple samples
+sum(duplicated(leukocyte$patient_id))
+
+# Extract TCGA sample type
+leukocyte$sample_type <- substr(
+  leukocyte$sample_id,
+  14,
+  15
+)
+
+# Count sample types
+table(leukocyte$sample_type)
+
+boxplot(
+  leukocyte_fraction ~ cancer_type,
+  data = leukocyte,
+  las = 2,
+  cex.axis = 0.7,
+  col = "lightblue",
+  xlab = "Cancer type",
+  ylab = "Estimated leukocyte fraction",
+  main = "Tumor Leukocyte Fraction Across Cancer Types"
+)
+
+## The initial leukocyte-fraction dataset comprised 10,817 samples representing 30 cancer types, with no missing outcome values or duplicated sample identifiers. The median estimated leukocyte fraction was 0.171 (interquartile range, 0.087–0.295). Values ranged from approximately −0.00009 to 0.964. Eligibility filtering and linkage with genomic features will determine the final analytical cohort.
+
+# 1. Negative leukocyte fractions
+sum(leukocyte$leukocyte_fraction < 0)
+
+# 2. Unique patients
+length(unique(leukocyte$patient_id))
+
+# 3. Sample types
+table(leukocyte$sample_type)
+
+# Keep primary solid tumors
+leukocyte_primary <- subset(
+  leukocyte,
+  sample_type == "01"
+)
+
+# Confirm the number of samples
+nrow(leukocyte_primary)
+
+# Count unique patients
+length(unique(leukocyte_primary$patient_id))
+
+# Identify patients with multiple primary samples
+sum(duplicated(leukocyte_primary$patient_id))
+
+# Find patients with multiple primary samples
+duplicate_patients <- leukocyte_primary[
+  duplicated(leukocyte_primary$patient_id) |
+  duplicated(leukocyte_primary$patient_id, fromLast = TRUE),
+]
+
+# Display their records
+head(duplicate_patients, 20)
+
+subset(
+  leukocyte,
+  leukocyte_fraction < 0
+)
+
+saveRDS(
+  leukocyte_primary,
+  "processed_data/leukocyte_primary.rds"
+)
+
+# Count primary samples per patient
+samples_per_patient <- table(
+  leukocyte_primary$patient_id
+)
+
+# Number of patients with more than one sample
+sum(samples_per_patient > 1)
+# 57 patients
+
+# Distribution of samples per patient
+table(samples_per_patient)
+#   1     2     3     4     6
+# 10201    24    31     1     1
+````
+
+Genomic data 
+
+````{r}
+phenotype <- read.delim(
+  "raw_data/GDC-PANCAN.TCGA_phenotype.tsv",
+  check.names = FALSE
+)
+
+# Dimensions of the object - 14318 rows, 58 columns
+dim(phenotype)
+
+# Names of columns
+colnames(phenotype)
+
+# First six rows
+head(phenotype)
+
+# Create a smaller phonotype table
+phenotype_small <- phenotype[, c(
+  "sample",
+  "project.project_id",
+  "samples.sample_type",
+  "samples.sample_type_id"
+)]
+
+# Rename columns
+colnames(phenotype_small) <- c(
+  "sample_id",
+  "cancer_type",
+  "sample_type",
+  "sample_type_code"
+)
+
+# Create matching TCGA sample identifiers
+phenotype_small$sample_key <- substr(
+  phenotype_small$sample_id, 1, 16
+)
+
+leukocyte_primary$sample_key <- substr(
+  leukocyte_primary$sample_id, 1, 16
+)
+
+# Check for duplicate identifiers
+# Duplicate sample keys in phenotype
+sum(duplicated(phenotype_small$sample_key))
+
+# Duplicate sample keys in leukocyte dataset
+sum(duplicated(leukocyte_primary$sample_key))
+
+# Count matching sample identifiers
+sum(
+  leukocyte_primary$sample_key %in%
+    phenotype_small$sample_key
+)
+
+# Inspect the dupkicated sample keys
+# Find all rows that share a sample key
+duplicate_samples <- leukocyte_primary[
+  duplicated(leukocyte_primary$sample_key) |
+  duplicated(leukocyte_primary$sample_key, fromLast = TRUE),
+]
+
+# Show the first 20 records
+head(
+  duplicate_samples[
+    order(duplicate_samples$sample_key),
+  ],
+  20
+)
+
+# Examine the 46 unmathed observations
+unmatched <- leukocyte_primary[
+  !leukocyte_primary$sample_key %in%
+    phenotype_small$sample_key,
+]
+
+# Number of unmatched rows
+nrow(unmatched)
+
+# First unmatched observations
+head(unmatched, 10)
+
+# Check whether the matching records agree on cancer type
+# Look up the phenotype row for each leukocyte sample
+match_index <- match(
+  leukocyte_primary$sample_key,
+  phenotype_small$sample_key
+)
+
+# Extract matched cancer type
+phenotype_cancer <- sub(
+  "^TCGA-", "",
+  phenotype_small$cancer_type[match_index]
+)
+
+# Compare the two sources
+table(
+  Leukocyte = leukocyte_primary$cancer_type,
+  Phenotype = phenotype_cancer,
+  useNA = "ifany"
+)
+
+# 1. Duplicate records
+head(duplicate_samples[order(duplicate_samples$sample_key), ], 20)
+
+# 2. Unmatched records
+head(unmatched, 10)
+
+# 3. Cancer-type disagreements among matched records
+sum(
+  !is.na(phenotype_cancer) &
+    leukocyte_primary$cancer_type != phenotype_cancer
+)
+
+
+# Check whether the unmatched records exist at the patient level
+# Create patient identifiers in phenotype
+phenotype_small$patient_id <- substr(
+  phenotype_small$sample_id, 1, 12
+)
+
+# Count unmatched samples whose patient exists in phenotype
+sum(
+  unmatched$patient_id %in%
+    phenotype_small$patient_id
+)
+
+# Count patients completely absent from phenotype
+sum(
+  !unmatched$patient_id %in%
+    phenotype_small$patient_id
+)
+
+# Merge the matched observations
+# Keep only the phenotype variables needed
+phenotype_merge <- phenotype_small[, c(
+  "sample_key",
+  "sample_id",
+  "cancer_type",
+  "sample_type",
+  "patient_id"
+)]
+
+# Rename to distinguish identifiers
+names(phenotype_merge)[
+  names(phenotype_merge) == "sample_id"
+] <- "phenotype_sample_id"
+
+names(phenotype_merge)[
+  names(phenotype_merge) == "cancer_type"
+] <- "phenotype_cancer_type"
+
+names(phenotype_merge)[
+  names(phenotype_merge) == "sample_type"
+] <- "phenotype_sample_type"
+
+names(phenotype_merge)[
+  names(phenotype_merge) == "patient_id"
+] <- "phenotype_patient_id"
+
+# Merge using the 16-character sample key
+combined <- merge(
+  leukocyte_primary,
+  phenotype_merge,
+  by = "sample_key",
+  all = FALSE,
+  sort = FALSE
+)
+
+# Check the result
+dim(combined)
+
+# Validate the merge
+# Total merged observations
+nrow(combined)
+
+# Unique patients
+length(unique(combined$patient_id))
+
+# Confirm patient IDs agree
+sum(
+  combined$patient_id != combined$phenotype_patient_id
+)
+
+# Confirm cancer types agree
+sum(
+  combined$cancer_type !=
+    sub("^TCGA-", "", combined$phenotype_cancer_type)
+)
+
+# Count repeated patient IDs
+sum(duplicated(combined$patient_id))
+
+# Confirm the phenotype records are primary tumors
+table(combined$phenotype_sample_type)
+# 1 is recurrent tumor
+
+# investigate the recurrent tumor
+combined[
+  combined$phenotype_sample_type != "Primary Tumor",
+  c(
+    "patient_id",
+    "sample_id",
+    "phenotype_sample_id",
+    "cancer_type",
+    "sample_type",
+    "phenotype_sample_type",
+    "leukocyte_fraction"
+  )
+]
+#   patient_id                    sample_id phenotype_sample_id cancer_type sample_type phenotype_sample_type
+# 6752 TCGA-23-1023 TCGA-23-1023-01R-01D-0807-05    TCGA-23-1023-01R          OV          01       Recurrent Tumor
+#      leukocyte_fraction
+# 6752          0.1857934
+#THIS TUMOUR WILL BE EXCLUDED SINCE THERE IS DISCREPANCY IN THE INFO.
+
+# Check wetherthe negative leukocyte fraction survived the merge
+combined[
+  combined$leukocyte_fraction < 0,
+  c("patient_id", "sample_id",
+    "leukocyte_fraction")
+]
+
+# Create a clean, eligible primary-tumour dataset
+# Keep observations classified as primary tumors
+combined_primary <- subset(
+  combined,
+  phenotype_sample_type == "Primary Tumor"
+)
+
+# Confirm the remaining observations
+nrow(combined_primary)
+
+# Count unique patients
+length(unique(combined_primary$patient_id))
+
+# Check sample-type classifications
+table(combined_primary$phenotype_sample_type)
+
+# Check repeated patients
+sum(duplicated(combined_primary$patient_id))
+
+# Save this version
+saveRDS(
+  combined_primary,
+  "processed_data/combined_primary.rds"
+)
+````
+
+ 
+Somatic Mutations
+
+Why MuTect2?
+Find the dataset named MuTect2 Variant Aggregation and Masking (or similarly named somatic mutation data): GDC-PANCAN.mutect2_snv.tsv
+Your GDC PANCAN cohort includes mutation datasets produced using several variant-calling algorithms, including MuTect2, MuSE, SomaticSniper, and VarScan2.
+
+They are alternative ways of identifying mutations from sequencing data—not four independent patient datasets.
+
+The GDC documentation confirms that MuTect2 was one of its established somatic variant-calling pipelines. 
+GDC Docs+1
+
+
+We selected MuTect2 for three practical reasons:
+1. It is widely established in cancer genomic research.
+2. The Xena dataset covers a large number of tumor samples, which matters when matching to our leukocyte-fraction measurements.
+3. The masked aggregated data are suitable for an educational project, because the GDC makes filtered somatic mutation information publicly available.
+
+However, this does not establish that MuTect2 is always more accurate than the other variant callers. It is simply a defensible choice for a consistent mutation source.
+
+````{r}
+# Read only the first 10 records
+mutation_preview <- read.delim(
+    "raw_data/GDC-PANCAN.mutect2_snv.tsv",
+    nrows = 10,
+    check.names = FALSE
+)
+
+dim(mutation_preview)
+colnames(mutation_preview)
+head(mutation_preview, 3)
+````
+
+Inspect the full mutation dataset
+
+````{r}
+# load data.table (install once in the console: install.packages("data.table"))
+library(data.table)
+
+# import the complete mutation file
+mutations <- fread(
+    "raw_data/GDC-PANCAN.mutect2_snv.tsv"
+)
+
+# Examine its structure
+
+# Dimensions: number of variant records and columns
+dim(mutations)
+
+# Number of different tumor samples
+uniqueN(mutations$Sample_ID)
+
+# Number of genes with reported variants
+uniqueN(mutations$gene)
+
+# Mutation consequences
+sort(
+  table(mutations$effect),
+  decreasing = TRUE
+)
+
+# Quality-filter categories
+table(mutations$filter, useNA = "ifany")
+
+# Checking overlap with our cohort
+
+# How many unique mutation sample IDs?
+length(unique(mutations$Sample_ID))
+
+# How many of our leukocyte samples have mutations?
+sum(
+  unique(combined_primary$sample_key) %in%
+    unique(mutations$Sample_ID)
+)
+
+# How many unique patients have mutation records?
+length(unique(
+  substr(mutations$Sample_ID, 1, 12)
+))
+
+# Inspect mutation filtering
+filter = "PASS"
+
+# Retain qualifying mutations
+# Chat GPT: For the main analysis, I'd propose using PASS variants and defining a qualifying mutation as a protein-altering or essential splice-site alteration. That could include missense, frameshift, stop-gained, stop-lost, start-lost, in-frame insertion/deletion, splice-donor and splice-acceptor variants. We should exclude synonymous, intronic, untranslated-region and intergenic variants from the main mutation-indicator definition unless they also carry a qualifying annotation. This is a proposed scientific definition, which your team should document in the Methods section before training models.
+
+library(data.table)
+
+# Keep original mutation dataset unchanged
+mutations_pass <- mutations[filter == "PASS"]
+
+# Define protein-altering and essential splice consequences
+qualifying_effects <- c(
+  "missense_variant",
+  "frameshift_variant",
+  "stop_gained",
+  "stop_lost",
+  "start_lost",
+  "inframe_insertion",
+  "inframe_deletion",
+  "splice_acceptor_variant",
+  "splice_donor_variant",
+  "protein_altering_variant"
+)
+
+# Detect annotations containing at least one qualifying effect
+mutations_pass[, qualifying := vapply(
+  strsplit(as.character(effect), ";", fixed = TRUE),
+  function(x) any(x %in% qualifying_effects),
+  logical(1)
+)]
+
+mutations_qualifying <- mutations_pass[qualifying == TRUE]
+
+# Count retained records
+
+# Number of qualifying variant records
+nrow(mutations_qualifying)
+
+# Number of samples with qualifying variants
+uniqueN(mutations_qualifying$Sample_ID)
+
+# Number of genes represented
+uniqueN(mutations_qualifying$gene)
+
+# Check wich tumors still have mutation records
+
+# Sample IDs in the full mutation file
+all_mutation_samples <- unique(mutations$Sample_ID)
+
+# Sample IDs with qualifying variants
+qualifying_samples <- unique(
+  mutations_qualifying$Sample_ID
+)
+
+# Matched cohort sample keys
+cohort_keys <- unique(combined_primary$sample_key)
+
+# Samples appearing in both datasets
+sum(cohort_keys %in% all_mutation_samples)
+
+# Samples with at least one qualifying mutation
+sum(cohort_keys %in% qualifying_samples)
+
+# Samples in the full mutation file but without
+# qualifying variants
+sum(
+  cohort_keys %in% all_mutation_samples &
+  !(cohort_keys %in% qualifying_samples)
+)
+
+# preparing mutation matrix
+# Create sample-gene pairs
+library(data.table)
+
+# Keep only samples in our candidate cohort
+mutation_cohort <- mutations_qualifying[
+  Sample_ID %in% cohort_keys
+]
+
+# Keep unique sample-gene combinations
+mutation_pairs <- unique(
+  mutation_cohort[, .(Sample_ID, gene)]
+)
+
+# Number of sample-gene combinations
+nrow(mutation_pairs)
+
+# Number of tumor samples
+uniqueN(mutation_pairs$Sample_ID)
+
+# Number of genes
+uniqueN(mutation_pairs$gene)
+
+# Count mutations per tumor
+mutations_per_sample <- mutation_pairs[
+  , .(n_mutated_genes = .N),
+  by = Sample_ID
+]
+
+summary(mutations_per_sample$n_mutated_genes)
+
+# Examine mutation frequencies without selecting model features
+mutation_frequency <- mutation_pairs[
+  , .(n_samples = .N),
+  by = gene
+]
+
+setorder(mutation_frequency, -n_samples)
+
+head(mutation_frequency, 20)
+
+# Check the number of mutation samples per cancer type
+# One record per sample key
+sample_lookup <- unique(
+  combined_primary[, c("sample_key", "cancer_type")]
+)
+
+# Count mutation samples by cancer type
+mutation_samples <- unique(
+  mutation_pairs$Sample_ID
+)
+
+sample_lookup$has_qualifying_mutation <- (
+  sample_lookup$sample_key %in% mutation_samples
+)
+
+table(
+  sample_lookup$cancer_type,
+  sample_lookup$has_qualifying_mutation
+)
+
+# An important methodological point: Our proposed models will use mutation indicators rather than mutation counts.
+
+# For example:
+# Tumor	TP53	KRAS	BRAF
+# A	1	0	0
+# B	0	1	1
+# C	0	0	0
+
+# This is not the only possible approach. Mutation burden and variant allele fraction could also be informative, but including them would broaden the study. For now, I recommend keeping the simpler binary mutation indicators, consistent with your original proposal.
+
+# examine the tumors with exceptionally high numbers of mutated genes
+# Ten tumors with the most mutated genes
+head(
+  mutations_per_sample[
+    order(-n_mutated_genes)
+  ],
+  10
+)
+# identify their cancer types:
+# Add cancer type to the mutation counts
+outlier_samples <- merge(
+  mutations_per_sample,
+  unique(
+    combined_primary[, c("sample_key", "cancer_type")]
+  ),
+  by.x = "Sample_ID",
+  by.y = "sample_key"
+)
+
+head(
+  outlier_samples[
+    order(-n_mutated_genes),
+  ],
+  10
+)
+
+# Save mutation data:
+saveRDS(
+  mutation_pairs,
+  "processed_data/mutation_pairs.rds"
+)
+
+saveRDS(
+  mutations_per_sample,
+  "processed_data/mutations_per_sample.rds"
+)
+````
+
+Copy-number alterations dataset
+````{r}
+# Inspect the first few rows
+library(data.table)
+
+cnv_preview <- fread(
+  "raw_data/GDC-PANCAN.gistic.tsv",
+  nrows = 5
+)
+
+dim(cnv_preview)
+
+colnames(cnv_preview)[1:10]
+
+cnv_preview[, 1:6, with = FALSE]
+
+# This dataset is organized differenty from the other. In this, each row represents a gene and each column represents a tumor sample. For machine learning, we'll eventually need to transpose the copy-number data so that each row represents a tumor and each column represents a gene.
+
+# Inspect the copy-number values and sample identifiers
+
+# Examine all unique scores in the preview
+sort(unique(unlist(
+  cnv_preview[, -1, with = FALSE]
+)))
+
+# Check duplicated sample identifiers
+cnv_sample_ids <- names(cnv_preview)[-1]
+
+sum(duplicated(cnv_sample_ids))
+
+# Check overlap with our primary-tumor cohort
+sum(
+  unique(combined_primary$sample_key) %in%
+    cnv_sample_ids
+)
+
+# Check overlap with mutation samples
+sum(
+  unique(mutation_pairs$Sample_ID) %in%
+    cnv_sample_ids
+)
+
+# Check the number of genes without loading all numerical data
+# Read only the gene identifier column
+cnv_genes <- data.table::fread(
+    "raw_data/GDC-PANCAN.gistic.tsv",
+    select = 1
+)
+
+# Number of genes
+nrow(cnv_genes)
+
+# First Ensembl IDs
+head(cnv_genes)
+
+# Check for duplicated gene identifiers
+sum(duplicated(cnv_genes$V1))
+````
+
+Identify samples present in all three datasets
+
+````{r}
+# Find the intersection
+
+# Unique keys in our phenotype-leukocyte cohort
+cohort_keys <- unique(combined_primary$sample_key)
+
+# Samples represented in the original mutation file
+mutation_keys <- unique(mutations$Sample_ID)
+
+# Samples represented in GISTIC
+cnv_keys <- cnv_sample_ids
+
+# Samples present in all three sources
+common_keys <- Reduce(
+  intersect,
+  list(cohort_keys, mutation_keys, cnv_keys)
+)
+
+# How many samples are shared?  - 9243
+length(common_keys)
+
+# Create the matched cohort
+
+# Keep only samples found in all three sources
+cohort_genomic <- combined_primary[
+  combined_primary$sample_key %in% common_keys,
+]
+
+# Number of observations
+nrow(cohort_genomic)
+
+# Number of unique sample keys
+length(unique(cohort_genomic$sample_key))
+
+# Number of unique patients
+length(unique(cohort_genomic$patient_id))
+
+# Additional observations from repeated patients
+sum(duplicated(cohort_genomic$patient_id))
+
+# Distribution across cancer types
+# Count distinct patients with all three datasets
+patient_cancer <- unique(
+  cohort_genomic[, c("patient_id", "cancer_type")]
+)
+
+sort(
+  table(patient_cancer$cancer_type),
+  decreasing = TRUE
+)
+````
+
+ChatGPT: We now have a candidate cohort of 9,243 patients with matching leukocyte-fraction, phenotype, mutation, and copy-number data. This is an important milestone for your project, and we can use these numbers in the November 16 midterm report.
+
+````{r}
+# Resolving the 45 additional observations of leucocyte fraction.
+# Number of rows per sample key
+key_counts <- table(cohort_genomic$sample_key)
+
+# Number of keys occurring more than once
+sum(key_counts > 1)
+
+# Distribution of observations per key
+table(key_counts)
+
+# Confirm sample key to patient relationship
+length(unique(cohort_genomic$sample_key))
+length(unique(cohort_genomic$patient_id))
+
+# 3. How should we resolve these duplicates?
+# ChatGPT: My recommendation is a predefined, deterministic selection rule, rather than averaging the outcome measurements or selecting the highest/lowest value. Since the mutation and GISTIC files identify samples at the 16-character level, we cannot currently establish which leukocyte aliquot corresponds most closely to the specific genomic material. For the primary analysis, I suggest selecting the lexicographically first full TCGA barcode within each sample key. This is simple and reproducible, and it does not depend on the leukocyte-fraction value. However, this rule is an administrative convention, not a biological justification that the first aliquot is best. A better choice would be possible if specimen-level provenance were available. We can later assess robustness by repeating the evaluation with an alternative aliquot-selection rule.
+
+# Create a one-patient-per-row dataset
+library(data.table)
+
+# Create a data.table without modifying the original
+cohort_dt <- as.data.table(copy(cohort_genomic))
+
+# Sort by sample key and complete aliquot barcode
+setorder(cohort_dt, sample_key, sample_id)
+
+# Retain the first full barcode for each sample key
+cohort_unique <- cohort_dt[
+  !duplicated(sample_key)
+]
+
+# Verify the result
+nrow(cohort_unique)
+
+uniqueN(cohort_unique$patient_id)
+
+sum(duplicated(cohort_unique$patient_id))
+
+sum(duplicated(cohort_unique$sample_key))
+
+# Save the result
+saveRDS(
+  cohort_unique,
+  "processed_data/cohort_unique.rds"
+)
+````
+
+Divide patients into training, validation and testing sets
+
+```{r}
+library(data.table)
+
+set.seed(123)
+
+# Start with one row per patient
+cohort_split <- copy(cohort_unique)
+
+# Initialize the partition variable
+cohort_split[, partition := NA_character_]
+
+# Assign partitions within each cancer type
+cohort_split[
+  ,
+  partition := {
+    n <- .N
+    order_random <- sample.int(n)
+
+    n_train <- floor(0.70 * n)
+    n_val <- floor(0.15 * n)
+
+    labels <- c(
+      rep("train", n_train),
+      rep("validation", n_val),
+      rep("test", n - n_train - n_val)
+    )
+
+    labels[order_random]
+  },
+  by = cancer_type
+]
+
+##Check the partitions
+# Overall sample sizes
+table(cohort_split$partition)
+
+# Cancer-type distribution
+table(
+  cohort_split$cancer_type,
+  cohort_split$partition
+)
+
+# Confirm no missing assignments
+sum(is.na(cohort_split$partition))
+
+# Confirm one patient per row
+uniqueN(cohort_split$patient_id) == nrow(cohort_split)
+
+# Confirm each patient appears only once
+stopifnot(
+  anyDuplicated(cohort_split$patient_id) == 0
+)
+
+# Confirm all patients were assigned
+stopifnot(
+  !anyNA(cohort_split$partition)
+)
+
+# Check cancer-type representation
+table(
+  cohort_split$cancer_type,
+  cohort_split$partition
+)
+
+# Save the split
+saveRDS(
+  cohort_split,
+  "processed_data/cohort_split.rds"
+)
+
+# ChatGPT: Your project now has:
+# - A provisional cohort of 9,243 unique patients across 30 cancer types.
+# - Leukocyte-fraction measurements linked to phenotype, mutation, and GISTIC copy-number data.
+# - One observation per patient.
+# - A reproducible, cancer-type-stratified 70/15/15 partition.
+# The remaining caveat is that we still need to verify mutation-assay coverage. The current cohort was selected partly by the presence of reported variants, which can introduce selection bias. We should address that before treating the cohort as final.
+```
+
+Select mutation predictors using training data only
+
+Note: this top-100-gene feature set (model_data.rds) was the first version. The final
+analysis uses the driver-gene features built by scripts/build_features_v2.R from
+cohort_split.rds, mutation_pairs.rds and mutations_per_sample.rds saved above.
+
+Your mutation dataset contains 19,348 genes, but we don't need all of them for an initial machine learning model.
+
+I suggest beginning with the 100 most frequently mutated genes in the training set. This is a practical starting point, not a biologically optimized panel.
+
+The important rule is that we must not use the validation or test patients to choose those genes.
+```{r}
+#Identify training samples
+library(data.table)
+
+train_keys <- cohort_split[
+  partition == "train",
+  sample_key
+]
+
+length(train_keys)
+
+# Keep mutations from training patients only
+training_mutations <- mutation_pairs[
+  Sample_ID %in% train_keys
+]
+
+# Count how many training samples have each gene mutated
+training_gene_frequency <- training_mutations[
+  ,
+  .(n_mutated_samples = .N),
+  by = gene
+]
+
+# Rank by frequency
+setorder(
+  training_gene_frequency,
+  -n_mutated_samples,
+  gene
+)
+
+# Select the top 100 genes
+selected_genes <- head(
+  training_gene_frequency$gene,
+  100
+)
+
+# Inspect the selected genes
+selected_genes
+
+# Create the mutation matrix
+# Keep only selected genes from all eligible samples
+selected_mutations <- mutation_pairs[
+  Sample_ID %in% cohort_split$sample_key &
+  gene %in% selected_genes
+]
+
+# Create mutation indicator
+selected_mutations[, mutated := 1L]
+
+# One row per sample, one column per gene
+mutation_matrix <- dcast(
+  selected_mutations,
+  Sample_ID ~ gene,
+  value.var = "mutated",
+  fill = 0L
+)
+
+# All eligible sample keys
+all_samples <- data.table(
+  Sample_ID = cohort_split$sample_key
+)
+
+# Merge with mutation matrix
+mutation_matrix <- merge(
+  all_samples,
+  mutation_matrix,
+  by = "Sample_ID",
+  all.x = TRUE,
+  sort = FALSE
+)
+
+# Replace missing indicators with zero
+mutation_columns <- setdiff(
+  names(mutation_matrix),
+  "Sample_ID"
+)
+
+for (col in mutation_columns) {
+  set(
+    mutation_matrix,
+    which(is.na(mutation_matrix[[col]])),
+    col,
+    0L
+  )
+}
+
+# Verify your mutation matrix
+# Dimensions
+dim(mutation_matrix)
+
+# Check missing values
+sum(is.na(mutation_matrix))
+
+# Confirm no duplicate sample IDs
+sum(duplicated(mutation_matrix$Sample_ID))
+
+# Inspect first few rows and columns
+mutation_matrix[1:5, 1:8, with = FALSE]
+
+# Save your mutation matrix
+saveRDS(
+  mutation_matrix,
+  "processed_data/mutation_matrix.rds"
+)
+
+saveRDS(
+  selected_genes,
+  "processed_data/selected_genes.rds"
+)
+
+## Prepare copy-number features
+# Annotation package org.Hs.eg.db (install once in the console:
+#   install.packages("BiocManager"); BiocManager::install("org.Hs.eg.db"))
+
+# Map your selected genes
+library(data.table)
+library(org.Hs.eg.db)
+
+# Map gene symbols to Ensembl identifiers
+gene_mapping <- AnnotationDbi::select(
+  org.Hs.eg.db,
+  keys = selected_genes,
+  columns = "ENSEMBL",
+  keytype = "SYMBOL"
+)
+
+# Keep valid mappings and remove duplicate rows
+gene_mapping <- unique(
+  as.data.table(gene_mapping)[!is.na(ENSEMBL)]
+)
+
+head(gene_mapping, 20)
+
+# Remove version suffixes from GISTIC IDs
+cnv_ensembl <- sub(
+  "\\.[0-9]+$",
+  "",
+  cnv_genes$V1
+)
+
+# Identify mappings that occur in GISTIC
+gene_mapping[
+  ,
+  in_gistic := ENSEMBL %in% cnv_ensembl
+]
+
+# Number of selected genes represented in GISTIC
+uniqueN(
+  gene_mapping[in_gistic == TRUE]$SYMBOL
+)
+
+# Selected genes without a matching Ensembl ID
+setdiff(
+  selected_genes,
+  gene_mapping[in_gistic == TRUE]$SYMBOL
+)
+
+# Check for genes with multiple matching IDs
+gene_mapping[
+  in_gistic == TRUE,
+  .N,
+  by = SYMBOL
+][N > 1]
+
+# Identify the matching GISTIC rows
+# Keep only valid, matched mappings
+matched_mapping <- gene_mapping[
+  in_gistic == TRUE
+]
+
+# Match Ensembl IDs to the original GISTIC row positions
+matched_mapping[
+  ,
+  row_index := match(ENSEMBL, cnv_ensembl)
+]
+
+# Verify mapping
+nrow(matched_mapping)
+sum(is.na(matched_mapping$row_index))
+sum(duplicated(matched_mapping$row_index))
+
+# Identify the relevant GISTIC samples
+sample_columns <- intersect(
+  cohort_split$sample_key,
+  cnv_sample_ids
+)
+
+# Read the gene ID column and matching sample columns
+cnv_subset <- fread(
+  "raw_data/GDC-PANCAN.gistic.tsv",
+  select = c("V1", sample_columns)
+)
+
+# Keep only the selected genes
+cnv_selected <- cnv_subset[
+  sub("\\.[0-9]+$", "", V1) %in%
+    matched_mapping$ENSEMBL
+]
+
+dim(cnv_selected)
+
+# Replace Ensembl IDs with gene symbols
+# Create a lookup table
+mapping_lookup <- matched_mapping[
+  ,
+  .(ENSEMBL, SYMBOL)
+]
+
+# Remove Ensembl version suffix
+cnv_selected[
+  ,
+  ENSEMBL := sub("\\.[0-9]+$", "", V1)
+]
+
+# Add the gene symbol
+cnv_selected <- merge(
+  cnv_selected,
+  mapping_lookup,
+  by = "ENSEMBL"
+)
+
+# Remove the original identifiers
+cnv_selected[
+  ,
+  c("ENSEMBL", "V1") := NULL
+]
+
+# Put gene symbol first
+setcolorder(
+  cnv_selected,
+  c("SYMBOL", sample_columns)
+)
+
+# Transpose into a machine learning matrix
+# Extract numeric data
+cnv_values <- as.matrix(
+  cnv_selected[, -1, with = FALSE]
+)
+
+# Transpose: samples become rows
+cnv_transposed <- t(cnv_values)
+
+# Convert to data.table
+cnv_matrix <- as.data.table(cnv_transposed)
+
+# Set column names to gene symbols
+setnames(
+  cnv_matrix,
+  cnv_selected$SYMBOL
+)
+
+# Add sample identifiers
+cnv_matrix[
+  ,
+  Sample_ID := rownames(cnv_transposed)
+]
+
+# Place sample identifier first
+setcolorder(
+  cnv_matrix,
+  c("Sample_ID", cnv_selected$SYMBOL)
+)
+
+# Verify your copy-number matrix
+dim(cnv_matrix)
+
+sum(is.na(cnv_matrix))
+
+sum(duplicated(cnv_matrix$Sample_ID))
+
+sort(unique(unlist(
+  cnv_matrix[, -1, with = FALSE]
+)))
+
+# Save the matrix
+saveRDS(
+  cnv_matrix,
+  "processed_data/cnv_matrix.rds"
+)
+
+saveRDS(
+  matched_mapping,
+  "processed_data/cnv_gene_mapping.rds"
+)
+
+## Combine Mutation and copy-number matrices
+library(data.table)
+
+# Preserve the original matrices
+mut_model <- copy(mutation_matrix)
+cnv_model <- copy(cnv_matrix)
+
+# Prefix mutation gene names
+mut_genes <- setdiff(names(mut_model), "Sample_ID")
+
+setnames(
+  mut_model,
+  mut_genes,
+  paste0("MUT_", mut_genes)
+)
+
+# Prefix copy-number gene names
+cnv_genes_model <- setdiff(names(cnv_model), "Sample_ID")
+
+setnames(
+  cnv_model,
+  cnv_genes_model,
+  paste0("CNV_", cnv_genes_model)
+)
+
+# Combine the matrices
+genomic_matrix <- merge(
+  mut_model,
+  cnv_model,
+  by = "Sample_ID",
+  all = FALSE,
+  sort = FALSE
+)
+
+dim(genomic_matrix)
+
+# Add the outcome, cancer type and partition
+# Select only the necessary information
+patient_info <- cohort_split[
+  ,
+  .(
+    Sample_ID = sample_key,
+    patient_id,
+    cancer_type,
+    leukocyte_fraction,
+    partition
+  )
+]
+
+# Merge with genomic predictors
+model_data <- merge(
+  patient_info,
+  genomic_matrix,
+  by = "Sample_ID",
+  all = FALSE,
+  sort = FALSE
+)
+
+# verify the integrated dataset
+# Dataset dimensions
+dim(model_data)
+
+
+# Number of missing values
+sum(is.na(model_data))
+
+# Duplicated patients
+sum(duplicated(model_data$patient_id))
+
+# Check patient allocation
+table(model_data$partition)
+
+# Count genomic predictors
+sum(grepl("^MUT_", names(model_data)))
+sum(grepl("^CNV_", names(model_data)))
+
+# Save the integrated data
+saveRDS(
+  model_data,
+  "processed_data/model_data.rds"
+)
+```
