@@ -1,0 +1,17 @@
+# Data (not committed; see README for download links)
+raw_data/
+processed_data/
+
+# Model outputs and large files
+results/*/*.rds
+results/*.log
+results/*/predictions.csv
+
+# R / RStudio / macOS
+.RData
+.Rhistory
+.Rproj.user/
+.DS_Store
+
+# Local backups
+*_backup.Rmd
