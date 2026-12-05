@@ -16,7 +16,7 @@ library(xgboost)
 library(nnet)
 
 # Set proj to your project folder (the one containing processed_data/)
-proj <- "/Users/alices/Documents/500/Group Assignment/Tiago files"
+proj <- getwd()
 
 # Which rows to score. Keep "test" for the final evaluation.
 eval_partition <- "test"
