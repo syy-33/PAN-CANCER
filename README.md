@@ -195,3 +195,25 @@ renv::restore()
 ```
 
 The scripts should not require modification of user-specific absolute paths when executed from the project root.
+
+
+## Final Model Performance
+
+All models were evaluated on an independent held-out test set of 1,412 TCGA Pan-Cancer patients. Hyperparameters were selected using the training and validation sets before final testing.
+
+| Model | RMSE ↓ | MAE ↓ | R² ↑ | Spearman ρ ↑ |
+|---|---:|---:|---:|---:|
+| Baseline (cancer-type mean) | 0.1366 | 0.1035 | 0.1934 | 0.4876 |
+| **XGBoost** | **0.1235** | **0.0937** | **0.3404** | **0.5792** |
+| MLP (neural network) | 0.1409 | 0.1076 | 0.1415 | 0.4653 |
+
+**Key findings:**
+
+- XGBoost achieved the best performance across all four evaluation metrics.
+- Compared with the baseline, XGBoost reduced test RMSE by approximately 9.6%.
+- The paired bootstrap difference in RMSE (XGBoost − baseline) was −0.0131 (95% CI: −0.0167 to −0.0095).
+- The MLP did not outperform the baseline.
+
+**Evaluation:** Final test set (n = 1,412); 95% bootstrap confidence intervals estimated using 1,000 resamples.
+
+
