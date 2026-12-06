@@ -1,20 +1,20 @@
 # GROUP 13 - PAN-CANCER
-Developing and comparing machine learning models to predict tumor immune-cell infiltration using genomic and epigenomic data from the GDC Pan-Cancer dataset
+Developing and comparing machine learning models to predict tumor immune-cell infiltration (leukocyte fraction) from somatic mutation and copy-number data in the GDC Pan-Cancer dataset.
 
-**Dataset Source:** GDC Pan-Cancer (PANCAN), accessed through the USCS Xena Browser.
+**Dataset Source:** GDC Pan-Cancer (PANCAN), accessed through the UCSC Xena Browser.
 <br>
 _Source: https://xenabrowser.net/datapages/?cohort=GDC%20Pan-Cancer%20(PANCAN)_
 
 This dataset contains molecular data from multiple cancer types, including genomic and epigenomic measurements. 
 
 ## Problem
-Our project will investigate whether tumor molecular characteristics can predict the degree and composition of immune-cell infiltration within the tumor microenvironment. 
+Our project investigates whether tumor genomic characteristics (somatic mutations and copy-number alterations) can predict the degree of immune-cell infiltration, measured as leukocyte fraction (Thorsson et al., 2018), beyond what cancer type alone explains. Methylation and gene-expression data are not used, because leukocyte fraction itself was estimated from methylation and immune cells contribute directly to tumor expression profiles.
 
 ## Why it matters
-Tumor immune microenvironment plays an important role in cancer progression and treatment response. Understanding the relationship between tumor molecular characteristics and immune-cell infiltration may help characterize tumor heterogenuity and contribute to precision oncology research. 
+Tumor immune microenvironment plays an important role in cancer progression and treatment response. Understanding the relationship between tumor molecular characteristics and immune-cell infiltration may help characterize tumor heterogeneity and contribute to precision oncology research.
 
 ## Task type: Regression
-The primary goal will be to predict a quantitative measure of immune infiltration from tumor molecular features. 
+The goal is to predict leukocyte fraction, a continuous value between 0 and 1, from tumor genomic features. Three models are compared: a cancer-type mean baseline, XGBoost, and a one-hidden-layer neural network (MLP).
 
 ## Data Sources and Download Instructions
 
@@ -62,8 +62,9 @@ PANCAN-project/
 │   ├── GDC-PANCAN.mutect2_snv.tsv
 │   └── GDC-PANCAN.gistic.tsv
 ├── processed_data/
-├── PANCAN_dataset.Rmd
-└── build_features_v2.R
+└── scripts/
+    ├── PANCAN_dataset.Rmd
+    └── build_features_v2.R
 ```
 
 ### 4. Reproduce the analytical dataset
@@ -72,12 +73,12 @@ Install the required R packages, then run the preprocessing notebook followed by
 
 ```r
 rmarkdown::render(
-  "PANCAN_dataset.Rmd",
+  "scripts/PANCAN_dataset.Rmd",
   output_format = "html_document",
   knit_root_dir = getwd()
 )
 
-source("build_features_v2.R")
+source("scripts/build_features_v2.R")
 ```
 
 The final dataset will be saved as:
@@ -104,9 +105,11 @@ After cloning the repository and downloading the original TCGA datasets (see Dat
 ```text
 PANCAN-project/
 ├── README.md
-├── PANCAN_dataset.Rmd
-├── build_features_v2.R
+├── FROZEN_SETTINGS.md
+├── renv.lock
 ├── scripts/
+│   ├── PANCAN_dataset.Rmd
+│   ├── build_features_v2.R
 │   ├── train_models_v2.R
 │   └── test_models_v2.R
 ├── raw_data/
@@ -144,7 +147,7 @@ All scripts use `proj <- getwd()` to locate their input and output directories.
 
 ```r
 rmarkdown::render(
-  "PANCAN_dataset.Rmd",
+  "scripts/PANCAN_dataset.Rmd",
   output_format = "html_document",
   knit_root_dir = getwd()
 )
@@ -153,7 +156,7 @@ rmarkdown::render(
 **Step 2 — Construct the 77-driver-gene dataset**
 
 ```r
-source("build_features_v2.R")
+source("scripts/build_features_v2.R")
 ```
 
 This generates `processed_data/model_data_v2.rds` and `processed_data/model_data_v2.csv`, containing 9,243 patients and the predefined training, validation, and test partitions.
@@ -178,7 +181,7 @@ This evaluates the frozen model configurations on the held-out test partition, c
 
 Outputs are saved in `results/test_evaluation/`.
 
-The test evaluation should only be run after the models and hyperparameters have been finalized using training and validation data.
+The test evaluation should only be run after the models and hyperparameters have been finalized using training and validation data. The frozen settings are recorded in `FROZEN_SETTINGS.md`.
 
 ### 4. Reproducibility
 
