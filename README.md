@@ -197,7 +197,7 @@ renv::restore()
 The scripts should not require modification of user-specific absolute paths when executed from the project root.
 
 
-## Final Model Performance
+### 4. Final Model Performance
 
 All models were evaluated on an independent held-out test set of 1,412 TCGA Pan-Cancer patients. Hyperparameters were selected using the training and validation sets before final testing.
 
@@ -215,5 +215,18 @@ All models were evaluated on an independent held-out test set of 1,412 TCGA Pan-
 - The MLP did not outperform the baseline.
 
 **Evaluation:** Final test set (n = 1,412); 95% bootstrap confidence intervals estimated using 1,000 resamples.
+
+
+### 5. Use of Generative AI Statement
+
+Generative AI tools were used to support the development and documentation of this project. 
+
+OpenAI ChatGPT (GPT-6) was used to support dataset preparation, R code development, debugging and troubleshooting during data preprocessing and model development; guidance on the implementation and interpretation of regression models; model evaluation metrics; supporting the organization of the GitHub repository; assisting with drafting and editing explanatory text. 
+
+Claude Opus 5.5 (Anthropic, via Claude Code) assisted with refining the outline for data and methods section for overall cohesiveness and was sued to ensure correct grammar. It was also used to write the training scripts in R upon based on user requirement inputs. 
+
+All code was reviewed and executed by team members using RStudio. Data preprocessing was independently reproduced, and the resulting dataset was compared with the reference dataset to confirm identical outputs. Model training and validation were executed using the finalized scripts, and the results were checked against the previously obtained results. Final model performance was evaluated on the independent held-out test set using the frozen model configurations. 
+
+Generative AI outputs were not accepted without verification. Team members remained responsible for methodological decisions, code execution, interpretation of results, and the final submitted work.
 
 
