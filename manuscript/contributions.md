@@ -1,0 +1,4 @@
+CREDIT CONTRIBUTION STATEMENT
+Sarah Abdulkarim: Conceptualization, Writing – original draft (Abstract; Introduction and Clinical Motivation; Discussion), Writing – review & editing, Visualization (presentation slides). Tiago Selbach Garcia: Conceptualization, Data curation, Methodology, Software, Formal analysis (model training, tuning, test evaluation, SHAP analysis), Visualization (Figs. 2 and 3), Writing – original draft (Results). Alice She: Conceptualization, Data curation (cohort construction and feature engineering), Methodology, Software, Formal analysis, Visualization (Fig. 1, Table I), Writing – original draft (Data; Methodology). Lucy Xie: Conceptualization, Investigation (literature review), Writing – original draft (Prior Work; Limitations; Conclusions), Writing – review & editing (references).
+All authors reviewed and approved the final manuscript.
+
